@@ -186,7 +186,7 @@ class MenuCatalog
             'priceLabel' => Money::label($menu->menu_price),
             'minimumQty' => max(1, (int)$menu->minimum_qty),
             'image' => $menu->getThumb(['width' => 720, 'height' => 540]),
-            'outOfStock' => (bool)$menu->outOfStock($location),
+            'outOfStock' => $menu->outOfStock($location),
             // Mealtimes (e.g. Breakfast 07:00–10:00) limit when a dish can be ordered for the chosen time.
             'available' => $menu->isAvailable(LocationFacade::orderDateTime()),
             'mealtimes' => $menu->mealtimes
