@@ -66,9 +66,10 @@ class ManageAccount
         (new Timebox)->call(function() use ($data): void {
             $customer = Customer::query()->whereEmail($data['email'])->first();
             if ($customer instanceof Customer && $customer->enabled()) {
-                $customer->resetPassword();
+                $resetCode = $customer->resetPassword();
                 $customer->mailSendResetPasswordRequest([
-                    'reset_link' => route('igniter.theme.account.reset', ['code' => $customer->reset_code]),
+                    'reset_code' => $resetCode,
+                    'reset_link' => route('igniter.theme.account.reset', ['code' => $resetCode]),
                     'account_login_link' => route('igniter.theme.account.login'),
                 ]);
             }

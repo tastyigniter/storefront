@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Igniter\Storefront\Tests\Http\Controllers\Account;
 
+use Igniter\System\Mail\AnonymousTemplateMailable;
 use Igniter\User\Models\Customer;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
@@ -29,6 +30,24 @@ it('creates a reset code for a known email', function(): void {
         ->assertSessionHas('success');
 
     expect($customer->fresh()->reset_code)->not->toBeEmpty();
+});
+
+it('mails the reset code that the reset link uses', function(): void {
+    $customer = Customer::factory()->create(['email' => 'jane@example.test', 'status' => true]);
+
+    $this->post(route('igniter.theme.account.forgot'), ['email' => 'jane@example.test'])
+        ->assertSessionHas('success');
+
+    $viewData = [];
+    Mail::assertQueued(AnonymousTemplateMailable::class, function($mailable) use (&$viewData): bool {
+        $viewData = $mailable->viewData;
+
+        return $mailable->getTemplateCode() === 'igniter.user::mail.password_reset_request';
+    });
+
+    expect($viewData['reset_code'] ?? null)->toBeString()->not->toBeEmpty()
+        ->and($viewData['reset_link'])->toBe(route('igniter.theme.account.reset', ['code' => $viewData['reset_code']]))
+        ->and(Customer::query()->whereResetCode($viewData['reset_code'])->first()?->getKey())->toBe($customer->getKey());
 });
 
 it('gives the same answer for an unknown email', function(): void {
