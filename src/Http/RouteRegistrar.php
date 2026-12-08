@@ -106,6 +106,7 @@ class RouteRegistrar
             $router->middleware(RedirectIfCustomer::class)->group(function() use ($router): void {
                 $router->get('login', [LoginController::class, 'index'])->name('account.login');
                 $router->post('login', [LoginController::class, 'store'])->middleware('throttle:20,1')->name('account.login.store');
+                $router->post('verify-email/resend', [LoginController::class, 'resendVerification'])->name('account.verification.resend');
                 $router->get('register', [RegisterController::class, 'index'])->name('account.register');
                 $router->post('register', [RegisterController::class, 'store'])->middleware('throttle:20,1')->name('account.register.store');
                 $router->get('forgot-password', [ForgotPasswordController::class, 'index'])->name('account.forgot');

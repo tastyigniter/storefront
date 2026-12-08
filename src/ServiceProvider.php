@@ -6,6 +6,7 @@ namespace Igniter\Storefront;
 
 use Igniter\Flame\Pagic\Router as PagicRouter;
 use Igniter\PayRegister\Models\PaymentProfile;
+use Igniter\Storefront\Actions\ManageAccount;
 use Igniter\Storefront\Http\Middleware\PreserveInertiaPayload;
 use Igniter\Storefront\Http\Middleware\RenderStaticPages;
 use Igniter\Storefront\Http\RouteRegistrar;
@@ -46,6 +47,12 @@ class ServiceProvider extends BaseServiceProvider
                 PaymentProfile::query()->where('customer_id', $customer->getKey())->delete();
             }
         });
+
+        // Social sign-ups whose email the provider did not verify get a link to the
+        // storefront register page, which verifies the email address.
+        Event::listen('igniter.socialite.emailVerificationLink', fn(string $code): ?string => ThemeGate::active()
+            ? ManageAccount::verificationLink($code)
+            : null);
 
         Event::listen('igniter.main.registerRoutes', function(Router $router): void {
             if (!ThemeGate::active()) {

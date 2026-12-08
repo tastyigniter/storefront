@@ -9,6 +9,7 @@ use Igniter\Storefront\Http\Concerns\RedirectsFailures;
 use Igniter\Storefront\Http\Concerns\ResolvesStorefrontPage;
 use Igniter\Storefront\Http\Requests\RegisterRequest;
 use Igniter\Storefront\Storefront;
+use Igniter\User\Facades\Auth;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -22,9 +23,14 @@ class RegisterController
     public function index(Request $request, ManageAccount $action): Response|RedirectResponse
     {
         if ($request->filled('code')) {
-            $action->activate((string)$request->query('code'));
+            return $this->attempt(function() use ($request, $action): RedirectResponse {
+                $customer = $action->activate((string)$request->query('code'));
 
-            return redirect()->route('igniter.theme.account.account')->with('success', Storefront::lang('alert.account_ready'));
+                // Customers awaiting approval are verified but not signed in.
+                return Auth::check() && Auth::customer()?->getKey() === $customer->getKey()
+                    ? redirect()->route('igniter.theme.account.account')->with('success', Storefront::lang('alert.account_ready'))
+                    : redirect()->route('igniter.theme.account.login')->with('success', lang('igniter.user::default.login.alert_account_pending_approval'));
+            });
         }
 
         return Inertia::render('Account/Register', [
@@ -35,11 +41,9 @@ class RegisterController
     public function store(RegisterRequest $request, ManageAccount $action): mixed
     {
         return $this->attempt(function() use ($request, $action) {
-            $customer = $action->register($request->validated());
+            $action->register($request->validated());
 
-            return $customer->is_activated
-                ? redirect()->route('igniter.theme.account.account')->with('success', Storefront::lang('alert.welcome'))
-                : redirect()->route('igniter.theme.account.login')->with('success', Storefront::lang('alert.check_email'));
+            return redirect()->route('igniter.theme.account.login')->with('success', Storefront::lang('alert.check_email'));
         });
     }
 }

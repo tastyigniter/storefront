@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace Igniter\Storefront\Tests\Http\Controllers\Account;
 
+use Igniter\Cart\Models\Order;
+use Igniter\Reservation\Models\Reservation;
+use Igniter\System\Mail\AnonymousTemplateMailable;
 use Igniter\System\Models\Settings;
 use Igniter\User\Facades\Auth;
+use Igniter\User\Models\Address;
 use Igniter\User\Models\Customer;
 use Igniter\User\Models\CustomerGroup;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Inertia\Testing\AssertableInertia;
 
@@ -36,18 +41,42 @@ it('shows the register page', function(): void {
             ->where('registrationAllowed', true));
 });
 
-it('registers a customer who is active straight away', function(): void {
+it('registers an approved customer who must verify their email before signing in', function(): void {
     CustomerGroup::getDefault()?->update(['approval' => 0]);
 
     $this->post(route('igniter.theme.account.register'), registration())
-        ->assertRedirect(route('igniter.theme.account.account'))
-        ->assertSessionHas('success', 'alert.welcome');
+        ->assertRedirect(route('igniter.theme.account.login'))
+        ->assertSessionHas('success', 'alert.check_email');
 
     $customer = Customer::query()->whereEmail('jane@example.test')->first();
     expect($customer)->not->toBeNull()
         ->and($customer->is_activated)->toBeTrue()
-        ->and(Auth::customer()?->getKey())->toBe($customer->getKey());
+        ->and($customer->hasVerifiedEmail())->toBeFalse()
+        ->and($customer->activation_code)->not->toBeEmpty()
+        ->and(Auth::check())->toBeFalse();
+
+    Mail::assertQueued(AnonymousTemplateMailable::class, fn($mail): bool => $mail->getTemplateCode() === 'igniter.user::mail.activation'
+        && str_starts_with($mail->viewData['account_activation_link'], route('igniter.theme.account.register').'?code=')
+        && hash('sha256', str($mail->viewData['account_activation_link'])->after('?code=')->toString()) === $customer->activation_code);
 });
+
+it('does not claim guest orders or sign in when registering with their email address', function(bool $requiresApproval): void {
+    CustomerGroup::getDefault()?->update(['approval' => (int)$requiresApproval]);
+    $address = Address::factory()->create(['customer_id' => null]);
+    $order = Order::factory()->create(['customer_id' => null, 'email' => 'jane@example.test', 'address_id' => $address->getKey()]);
+    $reservation = Reservation::factory()->create(['customer_id' => null, 'email' => 'jane@example.test']);
+
+    $this->post(route('igniter.theme.account.register'), registration())
+        ->assertRedirect(route('igniter.theme.account.login'));
+
+    expect(Auth::check())->toBeFalse()
+        ->and($order->fresh()->customer_id)->toBeNull()
+        ->and($reservation->fresh()->customer_id)->toBeNull()
+        ->and($address->fresh()->customer_id)->toBeNull();
+})->with([
+    'group without approval' => [false],
+    'group with approval' => [true],
+]);
 
 it('asks the customer to activate when the group needs approval', function(): void {
     CustomerGroup::getDefault()?->update(['approval' => 1]);
@@ -81,13 +110,54 @@ it('validates the register form', function(): void {
     ]))->assertSessionHasErrors(['email', 'password']);
 });
 
-it('activates an account from the emailed link', function(): void {
-    $customer = Customer::factory()->create(['is_activated' => false]);
-    $code = $customer->getActivationCode();
+it('verifies the email, claims guest orders and signs in an approved customer from the emailed link', function(): void {
+    $order = Order::factory()->create(['customer_id' => null, 'email' => 'jane@example.test']);
+    $customer = Customer::factory()->create([
+        'email' => 'jane@example.test', 'is_activated' => true, 'status' => true, 'email_verified_at' => null,
+    ]);
+    $code = $customer->generateEmailVerificationCode();
 
     $this->get(route('igniter.theme.account.register', ['code' => $code]))
         ->assertRedirect(route('igniter.theme.account.account'))
         ->assertSessionHas('success', 'alert.account_ready');
 
-    expect($customer->fresh()->is_activated)->toBeTrue();
+    expect($customer->fresh()->hasVerifiedEmail())->toBeTrue()
+        ->and($order->fresh()->customer_id)->toBe($customer->getKey())
+        ->and(Auth::customer()?->getKey())->toBe($customer->getKey());
+});
+
+it('verifies the email but does not sign in a customer awaiting approval', function(): void {
+    $customer = Customer::factory()->create(['is_activated' => false, 'status' => true, 'email_verified_at' => null]);
+    $code = $customer->generateEmailVerificationCode();
+
+    $this->get(route('igniter.theme.account.register', ['code' => $code]))
+        ->assertRedirect(route('igniter.theme.account.login'))
+        ->assertSessionHas('success', lang('igniter.user::default.login.alert_account_pending_approval'));
+
+    expect($customer->fresh())
+        ->hasVerifiedEmail()->toBeTrue()
+        ->is_activated->toBeFalse()
+        ->and(Auth::check())->toBeFalse();
+});
+
+it('shows an error for an invalid or expired verification link', function(): void {
+    $customer = Customer::factory()->create(['email_verified_at' => null]);
+    $code = $customer->generateEmailVerificationCode();
+    $this->travel(Customer::EMAIL_VERIFICATION_EXPIRE_DAYS + 1)->days();
+
+    $this->from(route('igniter.theme.account.login'))
+        ->get(route('igniter.theme.account.register', ['code' => $code]))
+        ->assertRedirect(route('igniter.theme.account.login'))
+        ->assertSessionHasErrors(['form' => lang('igniter.user::default.reset.alert_verification_expired')]);
+
+    $this->from(route('igniter.theme.account.login'))
+        ->get(route('igniter.theme.account.register', ['code' => 'not-a-code']))
+        ->assertSessionHasErrors(['form' => lang('igniter.user::default.reset.alert_activation_failed')]);
+
+    expect($customer->fresh()->hasVerifiedEmail())->toBeFalse();
+});
+
+it('sends social sign-ups to the storefront register page to verify their email', function(): void {
+    expect(Event::dispatch('igniter.socialite.emailVerificationLink', ['abc'], true))
+        ->toBe(route('igniter.theme.account.register').'?code=abc');
 });

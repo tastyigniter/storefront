@@ -10,6 +10,7 @@ use Igniter\Storefront\Storefront;
 use Igniter\User\Actions\DeleteCustomer;
 use Igniter\User\Actions\LoginCustomer;
 use Igniter\User\Actions\RegisterCustomer;
+use Igniter\User\Actions\SendEmailVerification;
 use Igniter\User\Facades\Auth;
 use Igniter\User\Models\Address;
 use Igniter\User\Models\Customer;
@@ -27,6 +28,10 @@ class ManageAccount
         ], (bool)($data['remember'] ?? false)))->handle();
     }
 
+    /**
+     * Registers a customer. Every new customer must verify the email address with
+     * the emailed link before signing in; guest orders are claimed on verification.
+     */
     public function register(array $data): Customer
     {
         if (!(bool)setting('allow_registration', true)) {
@@ -43,22 +48,38 @@ class ManageAccount
             'status' => true,
         ]);
 
-        if ($customer->is_activated) {
-            $customer->mailSendRegistration([
-                'account_login_link' => route('igniter.theme.account.login'),
-            ]);
-        } else {
-            $customer->mailSendEmailVerification([
-                'account_activation_link' => route('igniter.theme.account.register').'?code='.$customer->getActivationCode(),
-            ]);
-        }
+        $customer->sendEmailVerification(self::verificationLink(...));
 
         return $customer;
     }
 
-    public function activate(string $code): void
+    /**
+     * Verifies the email address with the code from the link. The customer is
+     * signed in only when the account is approved.
+     */
+    public function activate(string $code): Customer
     {
-        resolve(RegisterCustomer::class)->activate($code);
+        $customer = resolve(RegisterCustomer::class)->activate($code);
+
+        $customer->mailSendRegistration([
+            'account_login_link' => route('igniter.theme.account.login'),
+        ]);
+
+        return $customer;
+    }
+
+    /**
+     * Sends a new verification link. The response does not say whether the email
+     * address has an unverified account; requests are rate limited.
+     */
+    public function resendVerification(string $email): void
+    {
+        resolve(SendEmailVerification::class)->handle($email, self::verificationLink(...));
+    }
+
+    public static function verificationLink(string $code): string
+    {
+        return route('igniter.theme.account.register').'?code='.$code;
     }
 
     public function forgot(array $data): void
