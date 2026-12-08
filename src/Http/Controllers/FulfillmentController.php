@@ -157,6 +157,7 @@ class FulfillmentController
             return is_string($query) && $query !== '' ? $target.'?'.$query : $target;
         }
 
-        return $previous;
+        // The previous URL can come from the Referer header, so it must stay on this site.
+        return safe_redirect_url($previous, StorefrontRoutes::order());
     }
 }

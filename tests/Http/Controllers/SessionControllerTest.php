@@ -88,3 +88,16 @@ it('only returns to known pages', function(): void {
     $this->post(route('igniter.theme.session'), ['location_id' => $this->location->getKey(), 'return_to' => 'https://example.org'])
         ->assertSessionHasErrors('return_to');
 });
+
+it('returns to the order page when the previous page is on another site', function(string $previous): void {
+    $other = LocationModel::factory()->create();
+
+    $this->withHeader('referer', $previous)
+        ->post(route('igniter.theme.session'), ['location_id' => $other->getKey(), 'order_type' => 'collection'])
+        ->assertRedirect(route('igniter.theme.order', ['location' => $other->permalink_slug]));
+
+    expect(Location::getId())->toBe($other->getKey());
+})->with([
+    'external url' => ['https://evil.test/locations'],
+    'host that starts with this host' => fn(): string => rtrim(url('/'), '/').'.evil.test/locations',
+]);
