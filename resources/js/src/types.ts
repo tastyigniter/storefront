@@ -368,3 +368,64 @@ export interface LocationReviews {
     }>;
     nextPage: number | null;
 }
+
+/** A table attribute customers can filter tables by, e.g. outdoor, quiet or step-free. */
+export interface TableAttribute {
+    id: number;
+    name: string;
+    icon: string | null;
+}
+
+/**
+ * A shape on the booking floor plan. It is drawn at (offsetX, offsetY) with the given size,
+ * then rotated by `rotation` degrees around (x, y), like the admin floor planner.
+ */
+export interface FloorPlanShape {
+    id: number;
+    name: string;
+    shape: 'rectangle' | 'round';
+    x: number;
+    y: number;
+    rotation: number;
+    offsetX: number;
+    offsetY: number;
+    width: number;
+    height: number;
+}
+
+/** A table customers may choose, flagged available when it is free for their party and time. */
+export interface FloorPlanTable extends FloorPlanShape {
+    minCapacity: number;
+    maxCapacity: number;
+    fitsParty: boolean;
+    available: boolean;
+    attributes: TableAttribute[];
+}
+
+/** Something on the floor plan that cannot be booked, such as a stage or the bar. */
+export interface FloorPlanItem extends FloorPlanShape {
+    type: string;
+}
+
+export interface FloorPlanArea {
+    id: number;
+    name: string;
+    viewBox: { x: number; y: number; width: number; height: number };
+    tables: FloorPlanTable[];
+    items: FloorPlanItem[];
+}
+
+export interface FloorPlan {
+    areas: FloorPlanArea[];
+    attributes: TableAttribute[];
+    /** The table this customer is holding for the chosen time, if any. */
+    selectedTableId: number | null;
+    holdExpiresAt: string | null;
+    holdMinutes: number;
+}
+
+/** The booking page's `tableSelection` prop. `floorPlan` is set once a time is chosen. */
+export interface TableSelection {
+    enabled: boolean;
+    floorPlan: FloorPlan | null;
+}

@@ -63,6 +63,8 @@ class RouteRegistrar
             $router->get('book-table', [BookingController::class, 'index'])->name('booking');
             $router->post('book-table', [BookingController::class, 'store'])->middleware('throttle:20,1')->name('booking.store');
             $router->get('book-table/success/{hash}', [BookingController::class, 'success'])->name('booking.success');
+            $router->post('book-table/table-hold', [BookingController::class, 'holdTable'])->middleware('throttle:60,1')->name('booking.table-hold');
+            $router->delete('book-table/table-hold', [BookingController::class, 'releaseTable'])->name('booking.table-release');
             $router->get('contact', [ContactController::class, 'index'])->name('contact');
             $router->post('contact', [ContactController::class, 'store'])->middleware('throttle:10,1')->name('contact.store');
             $router->get('locations', [LocationController::class, 'index'])->name('locations');

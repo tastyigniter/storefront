@@ -88,7 +88,7 @@ class Schedules
     /**
      * @return array{minGuests: int, maxGuests: int, guests: int, date: string, minDate: string, maxDate: string, availableDates: list<string>, times: list<string>}
      */
-    public static function booking(LocationModel $location, string $date, int $guests): array
+    public static function booking(LocationModel $location, string $date, int $guests, ?string $holdToken = null): array
     {
         $min = max(1, (int)$location->getMinReservationGuestCount());
         $max = max($min, (int)$location->getMaxReservationGuestCount());
@@ -120,7 +120,7 @@ class Schedules
         $slots = collect($manager->makeTimeSlots($day));
         $booked = [];
         if ($slots->isNotEmpty()) {
-            $booked = collect($manager->isTimeslotsFullyBookedOn($slots, $day, $guests))
+            $booked = collect($manager->isTimeslotsFullyBookedOn($slots, $day, $guests, $holdToken))
                 ->map(fn(mixed $slot): string => Hours::clock($slot))
                 ->all();
         }

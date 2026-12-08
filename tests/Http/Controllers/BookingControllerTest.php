@@ -9,7 +9,10 @@ use Igniter\Local\Models\Location as LocationModel;
 use Igniter\Local\Models\ReviewSettings;
 use Igniter\Main\Classes\BlockManager;
 use Igniter\Main\Models\ThemePage;
+use Igniter\Reservation\Models\DiningArea;
+use Igniter\Reservation\Models\DiningTable;
 use Igniter\Reservation\Models\Reservation;
+use Igniter\Reservation\Models\ReservationTableHold;
 use Igniter\Storefront\Actions\PlaceReservation;
 use Igniter\Storefront\Blocks\StorefrontBlocks;
 use Igniter\User\Models\Customer;
@@ -34,7 +37,21 @@ function booking(array $overrides = []): array
 beforeEach(function(): void {
     $this->travelTo(now()->setTime(9, 0));
     $this->location = currentLocation();
+    // Bookings are only taken when a table can be given (automatic assignment is on by default)
+    $this->diningArea = DiningArea::factory()->create(['location_id' => $this->location->getKey()]);
+    $this->table = DiningTable::factory()->create([
+        'dining_area_id' => $this->diningArea->getKey(),
+        'name' => 'Window',
+        'min_capacity' => 1,
+        'max_capacity' => 20,
+        'is_selectable' => true,
+    ]);
 });
+
+function enableTableSelection(LocationModel $location): void
+{
+    locationSettings($location, 'booking', ['allow_table_selection' => 1, 'stay_time' => 60, 'table_hold_minutes' => 10]);
+}
 
 it('shows the booking page with the schedule', function(): void {
     $this->get(route('igniter.theme.booking', ['guests' => 4]))
@@ -222,4 +239,94 @@ it('makes the booking phone optional from the booking form block', function(): v
         ->assertSessionHasNoErrors();
 
     expect(Reservation::query()->where('email', 'jane@example.test')->exists())->toBeTrue();
+});
+
+it('turns off table selection on the booking page by default', function(): void {
+    $this->get(route('igniter.theme.booking', ['time' => '12:00']))
+        ->assertInertia(fn(AssertableInertia $page): AssertableInertia => $page
+            ->where('tableSelection.enabled', false)
+            ->where('tableSelection.floorPlan', null));
+});
+
+it('shows the floor plan once a time is chosen', function(): void {
+    enableTableSelection($this->location);
+
+    $this->get(route('igniter.theme.booking', ['guests' => 2]))
+        ->assertInertia(fn(AssertableInertia $page): AssertableInertia => $page
+            ->where('tableSelection.enabled', true)
+            ->where('tableSelection.floorPlan', null));
+
+    $date = now()->addDays(2)->toDateString();
+    $this->get(route('igniter.theme.booking', ['date' => $date, 'guests' => 2, 'time' => '12:00']))
+        ->assertInertia(fn(AssertableInertia $page): AssertableInertia => $page
+            ->where('tableSelection.enabled', true)
+            ->where('tableSelection.floorPlan.areas.0.tables.0.id', $this->table->getKey())
+            ->where('tableSelection.floorPlan.areas.0.tables.0.available', true)
+            ->has('tableSelection.floorPlan.areas.0.viewBox'));
+});
+
+it('holds the chosen table and books it', function(): void {
+    enableTableSelection($this->location);
+    $date = now()->addDays(2)->toDateString();
+
+    $this->post(route('igniter.theme.booking.table-hold'), ['date' => $date, 'time' => '12:00', 'guest' => 2, 'table_id' => $this->table->getKey()])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('igniter.theme.booking', ['date' => $date, 'guests' => 2, 'time' => '12:00']));
+
+    expect(ReservationTableHold::query()->where('dining_table_id', $this->table->getKey())->exists())->toBeTrue();
+
+    $this->post(route('igniter.theme.booking.store'), booking(['date' => $date, 'table_id' => $this->table->getKey()]))
+        ->assertSessionHasNoErrors();
+
+    $reservation = Reservation::query()->where('email', 'jane@example.test')->firstOrFail();
+    expect($reservation->tables->pluck('id')->all())->toBe([$this->table->getKey()])
+        ->and(ReservationTableHold::query()->count())->toBe(0);
+});
+
+it('refuses a table another customer is holding', function(): void {
+    enableTableSelection($this->location);
+    $date = now()->addDays(2)->toDateString();
+    ReservationTableHold::factory()->create([
+        'location_id' => $this->location->getKey(),
+        'dining_table_id' => $this->table->getKey(),
+        'token' => 'someone-else',
+        'start_at' => make_carbon($date.' 12:00'),
+        'end_at' => make_carbon($date.' 13:00'),
+    ]);
+
+    $this->post(route('igniter.theme.booking.table-hold'), ['date' => $date, 'time' => '12:00', 'guest' => 2, 'table_id' => $this->table->getKey()])
+        ->assertSessionHasErrors('table_id');
+
+    $this->post(route('igniter.theme.booking.store'), booking(['date' => $date, 'table_id' => $this->table->getKey()]))
+        ->assertSessionHasErrors('table_id');
+
+    expect(Reservation::query()->where('email', 'jane@example.test')->exists())->toBeFalse();
+});
+
+it('releases a held table', function(): void {
+    enableTableSelection($this->location);
+    $date = now()->addDays(2)->toDateString();
+
+    $this->post(route('igniter.theme.booking.table-hold'), ['date' => $date, 'time' => '12:00', 'guest' => 2, 'table_id' => $this->table->getKey()]);
+    $this->delete(route('igniter.theme.booking.table-release'), ['date' => $date, 'time' => '12:00', 'guest' => 2])
+        ->assertRedirect();
+
+    expect(ReservationTableHold::query()->count())->toBe(0);
+});
+
+it('does not hold tables when table selection is off', function(): void {
+    $this->post(route('igniter.theme.booking.table-hold'), [
+        'date' => now()->addDays(2)->toDateString(), 'time' => '12:00', 'guest' => 2, 'table_id' => $this->table->getKey(),
+    ])->assertNotFound();
+});
+
+it('rejects an overlapping booking when the only table is taken', function(): void {
+    locationSettings($this->location, 'booking', ['stay_time' => 60]);
+
+    $this->post(route('igniter.theme.booking.store'), booking())->assertSessionHasNoErrors();
+
+    $this->post(route('igniter.theme.booking.store'), booking(['email' => 'second@example.test', 'time' => '12:15']))
+        ->assertSessionHasErrors('time');
+
+    expect(Reservation::query()->where('email', 'second@example.test')->exists())->toBeFalse();
 });

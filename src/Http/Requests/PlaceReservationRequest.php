@@ -47,6 +47,7 @@ class PlaceReservationRequest extends FormRequest
             'email' => ['required', 'email', 'max:96'],
             'telephone' => [(PageSections::blockSettings('booking', 'booking-form')['telephone_required'] ?? true) ? 'required' : 'nullable', 'string', 'max:20'],
             'comment' => ['nullable', 'string', 'max:500'],
+            'table_id' => ['nullable', 'integer'],
         ], $this->captchaRules());
     }
 
