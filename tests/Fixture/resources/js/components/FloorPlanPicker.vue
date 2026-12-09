@@ -17,7 +17,7 @@ const matches = (table: FloorPlanTable): boolean =>
 const transform = (shape: FloorPlanShape): string => `translate(${shape.x} ${shape.y}) rotate(${shape.rotation})`;
 const label = (table: FloorPlanTable): string =>
     [
-        `Table ${table.name}`,
+        table.name,
         `seats ${table.minCapacity}–${table.maxCapacity}`,
         ...table.attributes.map((attribute) => attribute.name),
         table.id === selectedId.value ? 'selected' : table.available ? 'available' : 'unavailable',
