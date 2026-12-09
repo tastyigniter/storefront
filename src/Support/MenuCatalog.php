@@ -19,7 +19,7 @@ use Illuminate\Support\Str;
 class MenuCatalog
 {
     protected const array RELATIONS = [
-        'media', 'categories.media', 'ingredients', 'menu_options.option', 'menu_options.menu_option_values.option_value.ingredients', 'stocks', 'mealtimes',
+        'media', 'categories.media', 'ingredients', 'menu_options.option', 'menu_options.linkedOptionValues', 'menu_options.menu_option_values.option_value.ingredients', 'stocks', 'mealtimes',
     ];
 
     /**
@@ -227,6 +227,7 @@ class MenuCatalog
             'required' => (bool)$option->is_required,
             'minSelected' => (int)$option->min_selected,
             'maxSelected' => (int)$option->max_selected,
+            'linkedValueIds' => array_map(intval(...), $option->linked_option_value_ids),
             'values' => $option->menu_option_values->map(fn($value): array => [
                 'id' => (int)$value->getKey(),
                 'name' => (string)$value->name,

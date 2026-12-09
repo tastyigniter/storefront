@@ -77,3 +77,21 @@ it('finds nothing for a disabled dish', function(): void {
 
     expect(MenuCatalog::find($this->location, $menu->getKey()))->toBeNull();
 });
+
+it('lists the value ids that show a conditional option group', function(): void {
+    $menu = Menu::factory()->create();
+    $sizeOption = MenuOption::factory()->create(['option_name' => 'Size', 'display_type' => 'radio']);
+    $size = MenuItemOption::factory()->create(['menu_id' => $menu->getKey(), 'option_id' => $sizeOption->getKey(), 'priority' => 1]);
+    $large = MenuItemOptionValue::factory()->create([
+        'menu_option_id' => $size->getKey(),
+        'option_value_id' => MenuOptionValue::factory()->create(['option_id' => $sizeOption->getKey(), 'name' => 'Large'])->getKey(),
+    ]);
+    $sauceOption = MenuOption::factory()->create(['option_name' => 'Sauce', 'display_type' => 'radio']);
+    $sauce = MenuItemOption::factory()->create(['menu_id' => $menu->getKey(), 'option_id' => $sauceOption->getKey(), 'priority' => 2]);
+    $sauce->linkedOptionValues()->attach($large->getKey());
+
+    $options = collect(MenuCatalog::find($this->location, $menu->getKey())['options'])->keyBy('id');
+
+    expect($options[$size->getKey()]['linkedValueIds'])->toBe([])
+        ->and($options[$sauce->getKey()]['linkedValueIds'])->toBe([$large->getKey()]);
+});

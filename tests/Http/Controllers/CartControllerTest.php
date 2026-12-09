@@ -7,6 +7,9 @@ namespace Igniter\Storefront\Tests\Http\Controllers;
 use Igniter\Cart\Classes\CartManager;
 use Igniter\Cart\Models\CartSettings;
 use Igniter\Cart\Models\Menu;
+use Igniter\Cart\Models\MenuItemOption;
+use Igniter\Cart\Models\MenuOption;
+use Igniter\Cart\Models\MenuOptionValue;
 use Igniter\Coupons\Models\Coupon;
 use Igniter\Storefront\Actions\UpdateCart;
 use RuntimeException;
@@ -171,4 +174,58 @@ it('removes an applied gift card', function(): void {
     $this->delete(route('igniter.theme.cart.gift-card.remove'))->assertSessionHasNoErrors();
 
     expect((string)(cart()->getCondition('giftup')?->getMetaData('code') ?? ''))->toBe('');
+});
+
+function conditionalSauceMenu(): array
+{
+    $menu = Menu::factory()->create(['menu_price' => 10, 'minimum_qty' => 1]);
+    $makeGroup = function(string $name, array $values, int $priority) use ($menu): MenuItemOption {
+        $option = MenuOption::factory()->create(['option_name' => $name, 'display_type' => 'radio']);
+        $menuOption = $menu->menu_options()->create(['option_id' => $option->getKey(), 'is_required' => true, 'priority' => $priority]);
+        foreach ($values as $valueName => $price) {
+            $menuOption->menu_option_values()->create([
+                'option_value_id' => MenuOptionValue::factory()->create(['option_id' => $option->getKey(), 'name' => $valueName, 'price' => $price])->getKey(),
+            ]);
+        }
+
+        return $menuOption->fresh(['menu_option_values']);
+    };
+
+    $size = $makeGroup('Size', ['6 pcs' => 0, '12 pcs' => 5], 1);
+    $sauce = $makeGroup('Sauce', ['BBQ' => 2], 2);
+    $sauce->linkedOptionValues()->attach($size->menu_option_values->firstWhere('name', '6 pcs')->getKey());
+
+    return [$menu, $size, $sauce];
+}
+
+it('adds a dish without a required option group hidden by its conditional choice', function(): void {
+    [$menu, $size, $sauce] = conditionalSauceMenu();
+
+    $this->post(route('igniter.theme.cart.store'), [
+        'menu_id' => $menu->getKey(),
+        'quantity' => 1,
+        'menu_options' => [
+            $size->getKey() => ['option_values' => [$size->menu_option_values->firstWhere('name', '12 pcs')->getKey()]],
+            // Sent anyway for the hidden group: dropped, so it adds no price.
+            $sauce->getKey() => ['option_values' => [$sauce->menu_option_values->first()->getKey()]],
+        ],
+    ])->assertSessionHasNoErrors();
+
+    $item = cart()->content()->first();
+    expect($item->options->pluck('id')->all())->toBe([$size->getKey()])
+        ->and($item->subtotal())->toBe(15.0);
+});
+
+it('still requires a conditional option group once it is shown', function(): void {
+    [$menu, $size] = conditionalSauceMenu();
+
+    $this->post(route('igniter.theme.cart.store'), [
+        'menu_id' => $menu->getKey(),
+        'quantity' => 1,
+        'menu_options' => [
+            $size->getKey() => ['option_values' => [$size->menu_option_values->firstWhere('name', '6 pcs')->getKey()]],
+        ],
+    ])->assertSessionHasErrors('form');
+
+    expect(cart()->content())->toHaveCount(0);
 });

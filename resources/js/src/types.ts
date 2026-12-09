@@ -204,6 +204,7 @@ export interface MenuOption {
     required: boolean;
     minSelected: number;
     maxSelected: number;
+    linkedValueIds: number[];
     values: Array<{ id: number; name: string; price: number; priceLabel: string; allergens: string[] }>;
 }
 
