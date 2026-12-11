@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Igniter\Storefront\Tests\Actions;
 
 use Igniter\Cart\Classes\CartManager;
+use Igniter\Cart\Classes\OrderManager;
 use Igniter\Flame\Exception\ApplicationException;
 use Igniter\Local\Facades\Location;
 use Igniter\Local\Models\Location as LocationModel;
@@ -46,4 +47,26 @@ it('will not save an order checkout would block', function(): void {
 
     expect(fn(): array => (new PlaceOrder)->prepare(['first_name' => 'Jane']))
         ->toThrow(ApplicationException::class, 'alert.delivery_unavailable');
+});
+
+it('clears a driver note saved before the order was changed to pickup', function(): void {
+    $this->travelTo(now()->setTime(12, 0));
+    currentLocation();
+    Location::updateOrderType(LocationModel::COLLECTION);
+    addMenuToCart();
+    $order = resolve(OrderManager::class)->getOrder();
+    $order->delivery_comment = 'Ring the bell twice';
+    $order->save();
+
+    [$order] = (new PlaceOrder)->prepare([
+        'first_name' => 'Jane',
+        'last_name' => 'Doe',
+        'email' => 'jane@example.com',
+        'comment' => 'Extra napkins',
+        'delivery_comment' => 'Leave it at the door',
+    ]);
+
+    $order->refresh();
+    expect($order->comment)->toBe('Extra napkins')
+        ->and($order->delivery_comment)->toBeNull();
 });

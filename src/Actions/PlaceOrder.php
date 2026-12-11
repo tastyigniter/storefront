@@ -53,6 +53,11 @@ class PlaceOrder
     {
         $data = $this->withDeliveryAddress($data);
 
+        // Only delivery orders have a driver note, so clear one kept from an earlier delivery attempt.
+        if (!Location::orderTypeIsDelivery()) {
+            $data['delivery_comment'] = null;
+        }
+
         $cartManager = resolve(CartManager::class);
         $cartManager->validateContents();
         $cartManager->validateLocation();
