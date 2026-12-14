@@ -79,6 +79,28 @@ class VendorSignup
     }
 
     /**
+     * Email the owner and the site. The templates need the variables the vendor gives
+     * them (owner name, login link, approval state), not only the vendor.
+     */
+    public static function sendRegistrationEmails(object $manager, object $vendor): void
+    {
+        if (method_exists($manager, 'sendRegistrationEmails')) {
+            $manager->sendRegistrationEmails($vendor);
+
+            return;
+        }
+
+        $data = $vendor->mailGetData();
+        $mail = 'Facades\\Igniter\\System\\Helpers\\MailHelper';
+        $mail::queueTemplate('igniterlabs.multivendor::mail.registration', $data, [
+            $vendor->owner_email, $vendor->owner_name,
+        ]);
+        $mail::queueTemplate('igniterlabs.multivendor::mail.registration_alert', array_merge($data, [
+            'vendor_approval_link' => admin_url('igniterlabs/multivendor/vendors/edit/'.$vendor->id),
+        ]), [setting('site_email'), setting('site_name')]);
+    }
+
+    /**
      * @param array<string, mixed> $data
      *
      * @codeCoverageIgnore
@@ -89,23 +111,15 @@ class VendorSignup
         $approve = !$settings::requireVendorApproval();
         $data['country_id'] = $data['countryId'] ?? null;
 
-        $vendor = DB::transaction(
-            fn() => resolve('IgniterLabs\\MultiVendor\\Classes\\Manager')->register($data, $approve),
-        );
+        $manager = resolve('IgniterLabs\\MultiVendor\\Classes\\Manager');
+        $vendor = DB::transaction(fn() => $manager->register($data, $approve));
 
         $location = $vendor->locations()->first();
         if ($location && !empty($data['cuisines']) && method_exists($location, 'cuisines')) {
             $location->cuisines()->sync((array)$data['cuisines']);
         }
 
-        $mail = 'Facades\\Igniter\\System\\Helpers\\MailHelper';
-        $mail::queueTemplate('igniterlabs.multivendor::mail.registration', ['vendor' => $vendor], [
-            $vendor->owner_email, $vendor->owner_name,
-        ]);
-        $mail::queueTemplate('igniterlabs.multivendor::mail.registration_alert', [
-            'vendor' => $vendor,
-            'vendor_approval_link' => admin_url('igniterlabs/multivendor/vendors/edit/'.$vendor->id),
-        ], [setting('site_email'), setting('site_name')]);
+        self::sendRegistrationEmails($manager, $vendor);
 
         return $approve
             ? Storefront::lang('alert.vendor_ready')
