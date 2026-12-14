@@ -148,15 +148,16 @@ class DineInTables
         }
 
         $cartManager->getCart()->clearContent();
-        $order->loadMissing(['menus.menu']);
-        $cartManager->restoreWithOrderMenus($order->menus);
+        // Dine-in remembers each line's course, and sends dishes added after this to the kitchen.
+        if (class_exists(BillPayment::class)) {
+            BillPayment::putInCart($order);
+        } else {
+            $order->loadMissing(['menus.menu']);
+            $cartManager->restoreWithOrderMenus($order->menus);
+        }
+
         resolve(OrderManager::class)->setCurrentOrderId((int)$order->getKey());
         session([Seating::PAYING_BILL => true]);
-
-        // Dine-in sends dishes added after this to the kitchen when the bill is paid.
-        if (class_exists(BillPayment::class)) {
-            BillPayment::rememberCart();
-        }
     }
 
     public static function remember(int $locationId, ?int $areaId, ?int $tableId, ?int $guestCount = null): bool
