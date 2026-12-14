@@ -6,6 +6,7 @@ namespace Igniter\Storefront\Tests\Http\Controllers\Account;
 
 use Igniter\Cart\Models\Order;
 use Igniter\Reservation\Models\Reservation;
+use Igniter\Storefront\Tests\TestCase;
 use Igniter\System\Mail\AnonymousTemplateMailable;
 use Igniter\System\Models\Settings;
 use Igniter\User\Actions\RegisterCustomer;
@@ -119,10 +120,7 @@ it('verifies the email, claims guest orders and signs in an approved customer fr
     $code = $customer->generateEmailVerificationCode();
 
     // The link is opened in the browser that registered, which is what proves account ownership.
-    $this->withSession([RegisterCustomer::REGISTRANT_SESSION_KEY => [
-        'id' => $customer->getKey(),
-        'email' => hash('sha256', strtolower((string)$customer->email)),
-    ]])->get(route('igniter.theme.account.register', ['code' => $code]))
+    asRegistrant($customer)->get(route('igniter.theme.account.register', ['code' => $code]))
         ->assertRedirect(route('igniter.theme.account.account'))
         ->assertSessionHas('success', 'alert.account_ready');
 
@@ -135,13 +133,76 @@ it('verifies the email but does not sign in a customer awaiting approval', funct
     $customer = Customer::factory()->create(['is_activated' => false, 'status' => true, 'email_verified_at' => null]);
     $code = $customer->generateEmailVerificationCode();
 
-    $this->get(route('igniter.theme.account.register', ['code' => $code]))
+    asRegistrant($customer)->get(route('igniter.theme.account.register', ['code' => $code]))
         ->assertRedirect(route('igniter.theme.account.login'))
         ->assertSessionHas('success', lang('igniter.user::default.login.alert_account_pending_approval'));
 
     expect($customer->fresh())
         ->hasVerifiedEmail()->toBeTrue()
         ->is_activated->toBeFalse()
+        ->and(Auth::check())->toBeFalse();
+});
+
+it('asks for the account password when the link is opened in another browser', function(): void {
+    $customer = Customer::factory()->create(['is_activated' => true, 'status' => true, 'email_verified_at' => null]);
+    $code = $customer->generateEmailVerificationCode();
+
+    $this->get(route('igniter.theme.account.register', ['code' => $code]))
+        ->assertOk()
+        ->assertInertia(fn(AssertableInertia $page): AssertableInertia => $page
+            ->component('Account/VerifyEmail')
+            ->where('code', $code));
+
+    expect($customer->fresh()->hasVerifiedEmail())->toBeFalse()
+        ->and(Auth::check())->toBeFalse();
+});
+
+it('verifies the email, claims guest orders and signs in with the account password from another browser', function(): void {
+    $order = Order::factory()->create(['customer_id' => null, 'email' => 'jane@example.test']);
+    $customer = Customer::factory()->create([
+        'email' => 'jane@example.test', 'is_activated' => true, 'status' => true, 'email_verified_at' => null,
+    ]);
+    $code = $customer->generateEmailVerificationCode();
+
+    $this->post(route('igniter.theme.account.verification.verify'), ['code' => $code, 'password' => 'password'])
+        ->assertRedirect(route('igniter.theme.account.account'))
+        ->assertSessionHas('success', 'alert.account_ready');
+
+    expect($customer->fresh()->hasVerifiedEmail())->toBeTrue()
+        ->and($order->fresh()->customer_id)->toBe($customer->getKey())
+        ->and(Auth::customer()?->getKey())->toBe($customer->getKey());
+});
+
+it('does not verify the email with a wrong account password', function(): void {
+    $order = Order::factory()->create(['customer_id' => null, 'email' => 'jane@example.test']);
+    $customer = Customer::factory()->create([
+        'email' => 'jane@example.test', 'is_activated' => true, 'status' => true, 'email_verified_at' => null,
+    ]);
+    $code = $customer->generateEmailVerificationCode();
+    $verifyPage = route('igniter.theme.account.register', ['code' => $code]);
+
+    $this->from($verifyPage)
+        ->post(route('igniter.theme.account.verification.verify'), ['code' => $code, 'password' => 'not-the-password'])
+        ->assertRedirect($verifyPage)
+        ->assertSessionHasErrors(['form' => lang('igniter.user::default.reset.alert_activation_failed')]);
+
+    $this->post(route('igniter.theme.account.verification.verify'), ['code' => $code])
+        ->assertSessionHasErrors('password');
+
+    expect($customer->fresh()->hasVerifiedEmail())->toBeFalse()
+        ->and($order->fresh()->customer_id)->toBeNull()
+        ->and(Auth::check())->toBeFalse();
+});
+
+it('verifies the email with the account password but does not sign in a customer awaiting approval', function(): void {
+    $customer = Customer::factory()->create(['is_activated' => false, 'status' => true, 'email_verified_at' => null]);
+    $code = $customer->generateEmailVerificationCode();
+
+    $this->post(route('igniter.theme.account.verification.verify'), ['code' => $code, 'password' => 'password'])
+        ->assertRedirect(route('igniter.theme.account.login'))
+        ->assertSessionHas('success', lang('igniter.user::default.login.alert_account_pending_approval'));
+
+    expect($customer->fresh()->hasVerifiedEmail())->toBeTrue()
         ->and(Auth::check())->toBeFalse();
 });
 
@@ -166,3 +227,14 @@ it('sends social sign-ups to the storefront register page to verify their email'
     expect(Event::dispatch('igniter.socialite.emailVerificationLink', ['abc'], true))
         ->toBe(route('igniter.theme.account.register').'?code=abc');
 });
+
+/**
+ * Marks the test browser as the one that registered the customer, as registering does.
+ */
+function asRegistrant(Customer $customer): TestCase
+{
+    return test()->withSession([RegisterCustomer::REGISTRANT_SESSION_KEY => [
+        'id' => $customer->getKey(),
+        'email' => hash('sha256', strtolower((string)$customer->email)),
+    ]]);
+}

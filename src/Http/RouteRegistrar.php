@@ -109,6 +109,7 @@ class RouteRegistrar
                 $router->post('verify-email/resend', [LoginController::class, 'resendVerification'])->name('account.verification.resend');
                 $router->get('register', [RegisterController::class, 'index'])->name('account.register');
                 $router->post('register', [RegisterController::class, 'store'])->middleware('throttle:20,1')->name('account.register.store');
+                $router->post('verify-email', [RegisterController::class, 'verify'])->middleware('throttle:10,1')->name('account.verification.verify');
                 $router->get('forgot-password', [ForgotPasswordController::class, 'index'])->name('account.forgot');
                 $router->post('forgot-password', [ForgotPasswordController::class, 'store'])->middleware('throttle:10,1')->name('account.forgot.store');
                 $router->get('forgot-password/{code}', [ResetPasswordController::class, 'index'])->name('account.reset');

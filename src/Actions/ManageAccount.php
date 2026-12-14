@@ -57,9 +57,13 @@ class ManageAccount
      * Verifies the email address with the code from the link. The customer is
      * signed in only when the account is approved.
      */
-    public function activate(string $code): Customer
+    /**
+     * Verifies the email address. A link opened outside the browser that registered
+     * needs the account password, to prove the account belongs to whoever opened it.
+     */
+    public function activate(string $code, ?string $password = null): Customer
     {
-        $customer = resolve(RegisterCustomer::class)->activate($code);
+        $customer = resolve(RegisterCustomer::class)->activate($code, $password);
 
         $customer->mailSendRegistration([
             'account_login_link' => route('igniter.theme.account.login'),
