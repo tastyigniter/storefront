@@ -14,6 +14,7 @@ use Igniter\Reservation\Models\DiningTable;
 use Igniter\Storefront\Storefront;
 use IgniterLabs\DineIn\Models\Tab;
 use IgniterLabs\DineIn\Support\AreaMenus;
+use IgniterLabs\DineIn\Support\BillPayment;
 use IgniterLabs\DineIn\Support\GuestCount;
 use IgniterLabs\DineIn\Support\Seating;
 use IgniterLabs\DineIn\Support\Settings;
@@ -151,6 +152,11 @@ class DineInTables
         $cartManager->restoreWithOrderMenus($order->menus);
         resolve(OrderManager::class)->setCurrentOrderId((int)$order->getKey());
         session([Seating::PAYING_BILL => true]);
+
+        // Dine-in sends dishes added after this to the kitchen when the bill is paid.
+        if (class_exists(BillPayment::class)) {
+            BillPayment::rememberCart();
+        }
     }
 
     public static function remember(int $locationId, ?int $areaId, ?int $tableId, ?int $guestCount = null): bool
