@@ -51,6 +51,22 @@ it('explains dishes that could not be reordered', function(): void {
         ->assertSessionHasErrors('form');
 });
 
+it('adds the dishes still sold and names the ones that are not', function(): void {
+    $menu = Menu::factory()->create(['menu_price' => 10]);
+    $order = paidOrder($this->customer);
+    orderWithMenu($order, $menu);
+    orderWithMenu($order, null);
+
+    $this->from(route('igniter.theme.account.orders'))
+        ->post(route('igniter.theme.order.reorder', ['hash' => $order->hash]))
+        ->assertRedirect(route('igniter.theme.order'))
+        ->assertSessionHas('success')
+        ->assertSessionHas('error');
+
+    $cart = resolve(CartManager::class)->cartInstance($this->location->getKey());
+    expect($cart->content()->first()->id)->toBe($menu->getKey());
+});
+
 it('reorders even when the order location is gone', function(): void {
     $order = paidOrder($this->customer);
     $order->location_id = 999999;

@@ -38,15 +38,21 @@ class OrderActionController
 
             $currentInstance = $cartManager->getCart()->currentInstance();
             $cartManager->cartInstance((int)$order->location_id);
+            $countBefore = $cartManager->getCart()->count();
             $notes = $cartManager->restoreWithOrderMenus($order->getOrderMenus());
+            $restored = $cartManager->getCart()->count() > $countBefore;
             $cartManager->getCart()->instance($currentInstance);
 
-            if ($notes) {
+            // Nothing could be added: say why and stay on the order
+            if ($notes && !$restored) {
                 throw new ApplicationException(implode(' ', $notes));
             }
 
-            return redirect()->to(StorefrontRoutes::order())
+            // The dishes still sold are in the basket: go on to it, naming the ones that could not be added
+            $redirect = redirect()->to(StorefrontRoutes::order())
                 ->with('success', sprintf(lang('igniter.cart::default.orders.alert_reorder_success'), $order->getKey()));
+
+            return $notes ? $redirect->with('error', implode(' ', $notes)) : $redirect;
         });
     }
 
