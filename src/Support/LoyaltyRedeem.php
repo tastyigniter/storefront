@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Igniter\Storefront\Support;
 
 use Igniter\Cart\Classes\CartManager;
-use Igniter\Cart\Facades\Cart;
 use Igniter\Flame\Exception\ApplicationException;
 use Igniter\Local\Facades\Location;
 use Igniter\Storefront\Storefront;
@@ -119,6 +118,17 @@ class LoyaltyRedeem
     }
 
     /**
+     * The points the basket's loyalty condition redeems. The cart manager loads the cart's
+     * conditions, so it is resolved first or the condition is not there to read.
+     */
+    public static function applied(): float
+    {
+        $condition = resolve(CartManager::class)->getCart()->getCondition('loyalty');
+
+        return $condition ? (float)$condition->getMetaData('amount', 0) : 0.0;
+    }
+
+    /**
      * @return array{available: float, minimum: float, applied: float, canApply: bool, cartEmpty: bool, signedIn: bool}|null
      *
      * @codeCoverageIgnore
@@ -138,8 +148,7 @@ class LoyaltyRedeem
             ? (float)$manager->getAvailablePoints((int)$customer->customer_id, $specific ? Location::getId() : null)
             : 0.0;
         $minimum = (float)$manager->getSetting('spending_minimum', 1, $specific ? Location::current() : null);
-        $condition = Cart::getCondition('loyalty');
-        $applied = $condition ? (float)$condition->getMetaData('amount', 0) : 0.0;
+        $applied = self::applied();
         $cartEmpty = resolve(CartManager::class)->getCart()->content()->isEmpty();
 
         return self::normalise([
