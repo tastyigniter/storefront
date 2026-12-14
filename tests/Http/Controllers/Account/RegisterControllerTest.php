@@ -8,6 +8,7 @@ use Igniter\Cart\Models\Order;
 use Igniter\Reservation\Models\Reservation;
 use Igniter\System\Mail\AnonymousTemplateMailable;
 use Igniter\System\Models\Settings;
+use Igniter\User\Actions\RegisterCustomer;
 use Igniter\User\Facades\Auth;
 use Igniter\User\Models\Address;
 use Igniter\User\Models\Customer;
@@ -117,7 +118,11 @@ it('verifies the email, claims guest orders and signs in an approved customer fr
     ]);
     $code = $customer->generateEmailVerificationCode();
 
-    $this->get(route('igniter.theme.account.register', ['code' => $code]))
+    // The link is opened in the browser that registered, which is what proves account ownership.
+    $this->withSession([RegisterCustomer::REGISTRANT_SESSION_KEY => [
+        'id' => $customer->getKey(),
+        'email' => hash('sha256', strtolower((string)$customer->email)),
+    ]])->get(route('igniter.theme.account.register', ['code' => $code]))
         ->assertRedirect(route('igniter.theme.account.account'))
         ->assertSessionHas('success', 'alert.account_ready');
 
