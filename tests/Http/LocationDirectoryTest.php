@@ -14,10 +14,10 @@ use Inertia\Testing\AssertableInertia;
 
 beforeEach(function(): void {
     LocationModel::query()->update(['location_status' => false]);
-    $this->soho = currentLocation(['location_name' => 'Soho Kitchen', 'location_city' => 'London', 'location_lat' => 51.5136, 'location_lng' => -0.1365]);
-    $this->leeds = LocationModel::factory()->create(['location_name' => 'Leeds Diner', 'location_city' => 'Leeds', 'location_lat' => 53.8008, 'location_lng' => -1.5491]);
+    $this->soho = currentLocation(['location_name' => 'Soho Kitchen', 'location_address_1' => '1 Greek Street', 'location_city' => 'London', 'location_lat' => 51.5136, 'location_lng' => -0.1365]);
+    $this->leeds = LocationModel::factory()->create(['location_name' => 'Leeds Diner', 'location_address_1' => '2 Briggate', 'location_city' => 'Leeds', 'location_lat' => 53.8008, 'location_lng' => -1.5491]);
     locationSettings($this->leeds, 'delivery', ['is_enabled' => 0]);
-    $this->nowhere = LocationModel::factory()->create(['location_name' => 'Ghost Kitchen', 'location_lat' => null, 'location_lng' => null]);
+    $this->nowhere = LocationModel::factory()->create(['location_name' => 'Ghost Kitchen', 'location_address_1' => '3 Nowhere Lane', 'location_lat' => null, 'location_lng' => null]);
 });
 
 function names(array $locations): array
