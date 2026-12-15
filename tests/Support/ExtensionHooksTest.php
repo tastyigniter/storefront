@@ -134,7 +134,8 @@ it('describes the table a dine-in order is served to', function(): void {
 
     expect(DineInTables::details($order))->toBe(['name' => 'Table 4', 'area' => 'Patio', 'guests' => '']);
 
-    if (!class_exists(Tab::class)) {
+    // Only the real extension has the tabs table; other tests stand in for Tab without it.
+    if (!class_exists(Extension::class)) {
         return;
     }
 

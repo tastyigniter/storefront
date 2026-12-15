@@ -55,6 +55,20 @@ it('hides every category outside the table menu', function(): void {
         ->and(collect($groups)->pluck('id')->all())->toContain((int)$mains->getKey());
 });
 
+it('hides a dish outside the table menu', function(): void {
+    $starters = Category::factory()->create(['name' => 'Starters', 'priority' => 1]);
+    $mains = Category::factory()->create(['name' => 'Mains', 'priority' => 2]);
+    $starter = Menu::factory()->create(['menu_name' => 'Soup']);
+    $main = Menu::factory()->create(['menu_name' => 'Pie']);
+    $starter->categories()->sync([$starters->getKey()]);
+    $main->categories()->sync([$mains->getKey()]);
+
+    session(['igniterlabs_dinein.category_ids' => [(int)$starters->getKey()]]);
+
+    expect(MenuCatalog::find($this->location, (int)$starter->getKey()))->not->toBeNull()
+        ->and(MenuCatalog::find($this->location, (int)$main->getKey()))->toBeNull();
+});
+
 it('refuses to leave dine-in while the table session is locked', function(): void {
     session(['igniterlabs_dinein.locked' => true]);
 

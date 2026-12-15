@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Igniter\Storefront\Tests\Http;
 
 require_once __DIR__.'/../Fakes/GroupOrder.php';
+require_once __DIR__.'/../Fakes/DineIn.php';
 
 use Igniter\Cart\Models\Order;
 use Igniter\Local\Facades\Location;
 use Igniter\Local\Models\Location as LocationModel;
 use Igniter\Reservation\Models\DiningArea;
 use Igniter\Reservation\Models\DiningTable;
+use Igniter\Storefront\Actions\Fulfilment;
 use Igniter\Storefront\Support\DineInTables;
 use Igniter\Storefront\Support\GroupOrders;
 use IgniterLabs\GroupOrder\Actions\FakeAction;
@@ -324,6 +326,22 @@ it('keeps a guest on the host table when the menu loads', function(): void {
 
     expect(DineInTables::present($this->location)['tableId'])->toBe((int)$table->getKey())
         ->and(session('igniterlabs_dinein.area_id'))->toBe((int)$area->getKey());
+});
+
+it('keeps a guest on the host table when they change the order details', function(): void {
+    DineInTables::$enabled = true;
+    $area = DiningArea::factory()->create(['location_id' => $this->location->getKey(), 'name' => 'Patio']);
+    $table = DiningTable::factory()->create([
+        'dining_area_id' => $area->getKey(),
+        'name' => 'Window',
+        'is_enabled' => true,
+    ]);
+    fakeManager(fakeGroupOrder(['host' => (object)['dining_table_id' => $table->getKey()]]), false, new Guest);
+
+    resolve(Fulfilment::class)->update('collection', true, null, null, null, null);
+
+    expect(Location::orderType())->toBe('collection')
+        ->and(session('igniterlabs_dinein.table_id'))->toBe((int)$table->getKey());
 });
 
 it('saves the host table onto the group order', function(): void {

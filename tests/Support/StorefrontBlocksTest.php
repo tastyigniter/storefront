@@ -21,6 +21,7 @@ use Igniter\Storefront\Blocks\CheckoutHeader;
 use Igniter\Storefront\Blocks\ContactForm;
 use Igniter\Storefront\Blocks\FeaturedItems;
 use Igniter\Storefront\Blocks\FeaturedLocations;
+use Igniter\Storefront\Blocks\Heading;
 use Igniter\Storefront\Blocks\Hero;
 use Igniter\Storefront\Blocks\Html;
 use Igniter\Storefront\Blocks\Image;
@@ -155,6 +156,15 @@ it("queries a theme's saved values once", function(): void {
         ->and(collect(DB::getQueryLog())->pluck('query')->filter(fn(string $sql): bool => str_contains($sql, 'themes')))->toHaveCount(2);
 });
 
+it('defines the heading block', function(): void {
+    $heading = new Heading;
+
+    expect($heading->getDetails())->toMatchArray(['code' => 'heading', 'icon' => 'fa fa-heading'])
+        ->and(array_keys($heading->defineFields()))->toBe(['title', 'subtitle', 'level', 'alignment'])
+        ->and($heading->defineFields()['level']['default'])->toBe('h2')
+        ->and($heading->defineFields()['alignment']['span'])->toBe('right');
+});
+
 it('defines the menu page blocks', function(): void {
     $header = new LocalHeader;
     $categories = new CategoryList;
@@ -165,6 +175,7 @@ it('defines the menu page blocks', function(): void {
         ->and(array_keys($categories->defineFields()))->toBe(['show_search', 'show_allergen_filter', 'sticky'])
         ->and(array_keys($items->defineFields()))->toBe(['categories', 'card_style', 'columns', 'item_images', 'category_covers', 'hide_unavailable', 'show_group_order_bar'])
         ->and($items->getDetails())->toMatchArray(['unique' => true, 'wide' => true, 'pages' => ['order']])
+        ->and($header->getDetails())->toMatchArray(['code' => 'local-header', 'unique' => true, 'wide' => true, 'pages' => ['order']])
         ->and($items->defaults())->toMatchArray(['card_style' => 'row', 'columns' => '3', 'item_images' => 'show', 'hide_unavailable' => false, 'show_group_order_bar' => true])
         ->and($header->summary([]))->toBe('')
         ->and($categories->summary([]))->toBe('')
