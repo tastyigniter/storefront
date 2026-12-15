@@ -41,15 +41,7 @@ class DineInController extends Controller
             throw new ApplicationException(lang('igniterlabs.dinein::default.alert_table_required'));
         }
 
-        $data = class_exists(PlaceOrderRequest::class)
-            ? $request->validate((new PlaceOrderRequest)->rules())
-            : $request->validate([
-                'first_name' => ['nullable', 'string', 'max:128'],
-                'last_name' => ['nullable', 'string', 'max:128'],
-                'email' => ['nullable', 'email', 'max:96'],
-                'telephone' => ['nullable', 'string', 'max:32'],
-                'comment' => ['nullable', 'string', 'max:500'],
-            ]);
+        $data = $request->validate((new PlaceOrderRequest)->rules());
 
         unset($data['payment']);
 
