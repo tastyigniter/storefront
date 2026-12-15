@@ -45,7 +45,7 @@ afterEach(function(): void {
 
 it('registers the dine-in routes when the extension is installed', function(): void {
     expect(Route::has('igniter.theme.dinein.kitchen'))->toBeTrue()
-        ->and(Route::getRoutes()->getByName('igniter.theme.dinein.pay')->gatherMiddleware())->toContain('throttle:60,1');
+        ->and(Route::getRoutes()->getByName('igniter.theme.dinein.pay')->gatherMiddleware())->toContain('throttle:60,1,igniter.storefront.dinein.pay:');
 });
 
 it('remembers the course for a basket line', function(): void {
