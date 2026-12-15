@@ -6,14 +6,18 @@ namespace Igniter\Storefront\Tests;
 
 use Igniter\Local\Models\Location;
 use Igniter\Main\Classes\ThemeManager;
+use Igniter\Main\Events\ThemeGetActiveEvent;
 use Igniter\Main\Http\Middleware\CheckInitialSetup;
 use Igniter\Main\Models\Theme;
 use Igniter\Storefront\Tests\Fixture\ServiceProvider as FixtureServiceProvider;
 use Igniter\System\Models\Country;
 use Igniter\System\Models\Currency;
 use Igniter\User\Models\CustomerGroup;
+use Illuminate\Container\Container;
+use Illuminate\Database\Connectors\ConnectionFactory;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Inertia\ServiceProvider as InertiaServiceProvider;
 use Override;
@@ -24,6 +28,8 @@ abstract class TestCase extends \SamPoyigi\Testbench\TestCase
     /**
      * Committed once per process, before the per-test transaction. Otherwise every
      * page inserts storefront-fixture and a second run deadlocks on themes.code.
+     * The row is never the default and is removed when the process exits, so it
+     * cannot become another package's active theme in the shared testbench database.
      */
     private static bool $fixtureThemeReady = false;
 
@@ -41,9 +47,19 @@ abstract class TestCase extends \SamPoyigi\Testbench\TestCase
                 'name' => 'Storefront Fixture',
                 'version' => '1.0.0',
                 'status' => true,
+                'is_default' => false,
             ]);
         }, 100, fn(Throwable $exception): bool => $exception instanceof QueryException
             && in_array((int)($exception->errorInfo[1] ?? 0), [1213, 1205], true));
+
+        $connectionConfig = DB::connection()->getConfig();
+        register_shutdown_function(static function() use ($connectionConfig): void {
+            rescue(static fn() => (new ConnectionFactory(new Container))
+                ->make($connectionConfig)
+                ->table('themes')
+                ->where('code', 'storefront-fixture')
+                ->delete(), report: false);
+        });
 
         self::$fixtureThemeReady = true;
     }
@@ -86,6 +102,8 @@ abstract class TestCase extends \SamPoyigi\Testbench\TestCase
         parent::defineEnvironment($app);
 
         $app['config']->set('igniter-system.defaultTheme', 'storefront-fixture');
+        // Pin the active theme rather than rely on a default theme row in the shared database.
+        $app['events']->listen(ThemeGetActiveEvent::eventName(), fn(): string => 'storefront-fixture');
         // assertInertia() checks the page component exists in the theme.
         $app['config']->set('inertia.pages.paths', [__DIR__.'/Fixture/resources/js/pages']);
         $app['config']->set('inertia.pages.extensions', ['vue']);
